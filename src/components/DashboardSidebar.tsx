@@ -41,6 +41,9 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import GroupIcon from "@mui/icons-material/Group";
 import NewspaperIcon from "@mui/icons-material/Newspaper";
 import SupportAgentIcon from "@mui/icons-material/SupportAgent";
+import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
+import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { useAuthStore } from "@/lib/store";
 import { authService } from "@/services/auth";
 import { getFileUrl } from "@/services/file";
@@ -90,9 +93,19 @@ const navGroups: NavGroup[] = [
     icon: <SupportAgentIcon />,
     items: [
       { label: "Phản hồi", href: "/dashboard/feedbacks", icon: <ForumIcon /> },
-      { label: "Hóa đơn", href: "/dashboard/invoices", icon: <ReceiptIcon /> },
       { label: "Thông báo", href: "/dashboard/notifications", icon: <NotificationsIcon /> },
       { label: "Thiết bị KH", href: "/dashboard/customer-devices", icon: <DevicesIcon /> },
+    ],
+  },
+  {
+    key: "invoices",
+    label: "Quản lý Hóa đơn",
+    icon: <ReceiptIcon />,
+    items: [
+      { label: "Tất cả hóa đơn", href: "/dashboard/invoices", icon: <ReceiptIcon /> },
+      { label: "Theo dõi thu cước", href: "/dashboard/invoices/unpaid", icon: <NotificationsActiveIcon /> },
+      { label: "Lịch sử thanh toán", href: "/dashboard/invoices/paid", icon: <CheckCircleIcon /> },
+      { label: "Hóa đơn biến động", href: "/dashboard/invoices/adjusted", icon: <WarningAmberIcon /> },
     ],
   },
 ];
@@ -107,10 +120,24 @@ export default function DashboardSidebar({
   const { user, sidebarOpen, setSidebarOpen, logout, accessToken } =
     useAuthStore();
 
-  const isActive = (href: string) =>
-    href === "/dashboard"
-      ? pathname === "/dashboard"
-      : pathname.startsWith(href);
+  const activeHref = useMemo(() => {
+    let bestMatch = "";
+    for (const g of navGroups) {
+      for (const item of g.items) {
+        if (pathname === item.href || pathname.startsWith(item.href + "/")) {
+          if (item.href.length > bestMatch.length) {
+            bestMatch = item.href;
+          }
+        }
+      }
+    }
+    return bestMatch;
+  }, [pathname]);
+
+  const isActive = (href: string) => {
+    if (href === "/dashboard") return pathname === "/dashboard";
+    return activeHref === href;
+  };
 
   const expanded = useMemo(() => {
     const map: Record<string, boolean> = {};

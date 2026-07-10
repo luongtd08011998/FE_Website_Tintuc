@@ -32,14 +32,14 @@ function InvoicesContent() {
   const [yearMonth, setYearMonth] = useState<string | null>(null);
   const [paymentStatus, setPaymentStatus] = useState<number | null>(null);
   const [remindStatus, setRemindStatus] = useState<number | null>(null);
-  const [customerName, setCustomerName] = useState("");
-  const [digiCode, setDigiCode] = useState("");
+  const [keyword, setKeyword] = useState("");
   const [debounced, setDebounced] = useState({
-    customerName: "",
-    digiCode: "",
+    keyword: "",
   });
   const [roadId, setRoadId] = useState<number | null>(null);
   const [invoiceNotifyStatus, setInvoiceNotifyStatus] = useState<number | null>(null);
+  const [paymentNotifyStatus, setPaymentNotifyStatus] = useState<number | null>(null);
+  const [invStatus, setInvStatus] = useState<number | null>(null);
 
   // Đọc token sau hydration (tránh SSR mismatch với localStorage)
   const [tokenReady, setTokenReady] = useState(false);
@@ -89,19 +89,16 @@ function InvoicesContent() {
 
   useEffect(() => {
     const t = setTimeout(() => {
-      setDebounced({
-        customerName: customerName.trim(),
-        digiCode: digiCode.trim(),
-      });
+      setDebounced({ keyword: keyword.trim() });
       setPagination((p) => ({ ...p, page: 1 }));
     }, 400);
     return () => clearTimeout(t);
-  }, [customerName, digiCode]);
+  }, [keyword]);
 
   // Reset selection khi đổi trang hoặc filter
   useEffect(() => {
     setSelectedRowKeys([]);
-  }, [pagination.page, yearMonth, paymentStatus, remindStatus, debounced.customerName, debounced.digiCode, roadId, invoiceNotifyStatus]);
+  }, [pagination.page, yearMonth, paymentStatus, remindStatus, debounced.keyword, roadId, invoiceNotifyStatus, paymentNotifyStatus, invStatus]);
 
   const fetcher = useCallback(() => {
     const params: Record<string, unknown> = {
@@ -111,16 +108,19 @@ function InvoicesContent() {
     if (yearMonth) params.yearMonth = yearMonth;
     if (paymentStatus !== null) params.paymentStatus = paymentStatus;
     if (remindStatus !== null) params.remindStatus = remindStatus;
-    if (debounced.customerName) params.customerName = debounced.customerName;
-    if (debounced.digiCode) params.digiCode = debounced.digiCode;
+    if (debounced.keyword) params.digiCode = debounced.keyword; // backend extracts keyword from digiCode
     if (roadId !== null) params.roadId = roadId;
     if (invoiceNotifyStatus !== null) params.invoiceNotifyStatus = invoiceNotifyStatus;
+      if (paymentNotifyStatus !== null) params.paymentNotifyStatus = paymentNotifyStatus;
+      if (invStatus !== null) params.invStatus = invStatus;
+    if (paymentNotifyStatus !== null) params.paymentNotifyStatus = paymentNotifyStatus;
+    if (invStatus !== null) params.invStatus = invStatus;
 
     return invoiceService.getAll(params);
-  }, [pagination.page, pagination.size, yearMonth, paymentStatus, remindStatus, debounced.customerName, debounced.digiCode, roadId, invoiceNotifyStatus]);
+  }, [pagination.page, pagination.size, yearMonth, paymentStatus, remindStatus, debounced.keyword, roadId, invoiceNotifyStatus, paymentNotifyStatus, invStatus]);
 
   const { data, isLoading, mutate } = useSWR(
-    yearMonth ? ["invoices", pagination.page, pagination.size, yearMonth, paymentStatus, remindStatus, debounced.customerName, debounced.digiCode, roadId, invoiceNotifyStatus] : null,
+    yearMonth ? ["invoices", pagination.page, pagination.size, yearMonth, paymentStatus, remindStatus, debounced.keyword, roadId, invoiceNotifyStatus, paymentNotifyStatus, invStatus] : null,
     fetcher
   );
 
@@ -226,8 +226,7 @@ function InvoicesContent() {
       };
       if (paymentStatus !== null) params.paymentStatus = paymentStatus;
       if (remindStatus !== null) params.remindStatus = remindStatus;
-      if (debounced.customerName) params.customerName = debounced.customerName;
-      if (debounced.digiCode) params.digiCode = debounced.digiCode;
+      if (debounced.keyword) params.digiCode = debounced.keyword;
       if (roadId !== null) params.roadId = roadId;
       if (invoiceNotifyStatus !== null) params.invoiceNotifyStatus = invoiceNotifyStatus;
 
@@ -617,295 +616,16 @@ function InvoicesContent() {
           : <Tag color="orange">Chưa gửi</Tag>;
       },
     },
-    {
-      title: "Hành động",
-      key: "action",
-      width: 320,
-      render: (_: any, record: AdminInvoice) => {
-        const hasReplacement = record.hasReplacement;
-        const unpaid = record.paymentStatus === 1 && !hasReplacement;
-        const paid = record.paymentStatus === 2;
-
-        const qrButton = record.qrUrl ? (
-          <Button
-            key="qr"
-            variant="outlined"
-            color="info"
-            size="small"
-            startIcon={<QrCodeIcon />}
-            onClick={() => setQrModal({ open: true, url: record.qrUrl, customerName: record.customerName })}
-          >
-            Xem QR
-          </Button>
-        ) : null;
-
-        let actions: React.ReactNode = null;
-
-        if (unpaid) {
-          if (remindStatus === 0) {
-            actions = (
-              <Button
-                key="remind"
-                variant="outlined"
-                color="warning"
-                size="small"
-                startIcon={<NotificationsActiveIcon />}
-                onClick={() => handleSendSingleReminder(record)}
-                disabled={isSendingReminder}
-              >
-                Nhắc nợ
-              </Button>
-            );
-          } else if (remindStatus === 1) {
-            actions = (
-              <>
-                <Button
-                  key="remind_again"
-                  variant="outlined"
-                  color="success"
-                  size="small"
-                  startIcon={<NotificationsActiveIcon />}
-                  onClick={() => handleSendSingleReminder(record)}
-                  disabled={isSendingReminder}
-                >
-                  Nhắc lại
-                </Button>
-                <Button
-                  key="overdue"
-                  variant="outlined"
-                  color="error"
-                  size="small"
-                  startIcon={<WarningAmberIcon />}
-                  onClick={() => handleSendOverdueSingle(record)}
-                  disabled={isSendingOverdue}
-                >
-                  Quá hạn
-                </Button>
-              </>
-            );
-          } else if (remindStatus === 2) {
-            actions = (
-              <Button
-                key="cutoff"
-                variant="outlined"
-                color="error"
-                size="small"
-                startIcon={<WaterDropIcon />}
-                onClick={() => handleOpenWaterCutoff(record)}
-                disabled={isSendingCutoff}
-              >
-                Cúp nước
-              </Button>
-            );
-          } else if (remindStatus === null) {
-            if (record.isWaterCutoff) {
-              actions = null;
-            } else if (record.isOverdue) {
-              actions = (
-                <Button
-                  key="cutoff"
-                  variant="outlined"
-                  color="error"
-                  size="small"
-                  startIcon={<WaterDropIcon />}
-                  onClick={() => handleOpenWaterCutoff(record)}
-                  disabled={isSendingCutoff}
-                >
-                  Cúp nước
-                </Button>
-              );
-            } else if (record.isReminded) {
-              actions = (
-                <>
-                  <Button
-                    key="remind_again"
-                    variant="outlined"
-                    color="success"
-                    size="small"
-                    startIcon={<NotificationsActiveIcon />}
-                    onClick={() => handleSendSingleReminder(record)}
-                    disabled={isSendingReminder}
-                  >
-                    Nhắc lại
-                  </Button>
-                  <Button
-                    key="overdue"
-                    variant="outlined"
-                    color="error"
-                    size="small"
-                    startIcon={<WarningAmberIcon />}
-                    onClick={() => handleSendOverdueSingle(record)}
-                    disabled={isSendingOverdue}
-                  >
-                    Quá hạn
-                  </Button>
-                </>
-              );
-            } else {
-              actions = (
-                <Button
-                  key="remind"
-                  variant="outlined"
-                  color="warning"
-                  size="small"
-                  startIcon={<NotificationsActiveIcon />}
-                  onClick={() => handleSendSingleReminder(record)}
-                  disabled={isSendingReminder}
-                >
-                  Nhắc nợ
-                </Button>
-              );
-            }
-          }
-        } else if (paid && !hasReplacement) {
-          // Hóa đơn đã thanh toán — chỉ hiện nút gửi TB thanh toán nếu chưa gửi
-          if (!record.isPaymentNotified) {
-            actions = (
-              <Button
-                key="payment_notify"
-                variant="outlined"
-                color="success"
-                size="small"
-                startIcon={<SendIcon />}
-                onClick={() => {
-                  modal.confirm({
-                    title: "Gửi thông báo thanh toán",
-                    content: `Gửi thông báo xác nhận thanh toán cho khách hàng ${record.customerName}?`,
-                    okText: "Gửi ngay",
-                    cancelText: "Hủy",
-                    onOk: async () => {
-                      try {
-                        setIsSendingPaymentNotify(true);
-                        const res = await invoiceService.sendPaymentNotification([record.id]);
-                        const result = res.data.data;
-                        if (result.sentCount > 0) {
-                          appMessage.success(`Đã gửi thông báo thanh toán cho ${record.customerName}.`);
-                        } else {
-                          appMessage.info("Thông báo đã được gửi trước đó.");
-                        }
-                        mutate();
-                      } catch (error: any) {
-                        appMessage.error("Có lỗi xảy ra: " + error.message);
-                      } finally {
-                        setIsSendingPaymentNotify(false);
-                      }
-                    },
-                  });
-                }}
-                disabled={isSendingPaymentNotify}
-              >
-                Gửi TB TT
-              </Button>
-            );
-          }
-        } else if (hasReplacement) {
-           actions = <Tag color="default">Hóa đơn thay thế</Tag>;
-        }
-
-        if (!qrButton && !actions) return null;
-
-        return (
-          <Box sx={{ display: "flex", gap: 0.5, alignItems: "center", flexWrap: "wrap" }}>
-            {qrButton}
-            {actions}
-          </Box>
-        );
-      },
-    },
   ];
 
   return (
     <Box>
       <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 3 }}>
         <Typography variant="h5" fontWeight={700}>
-          Quản lý Hóa đơn
+          Tổng quan Hóa đơn
         </Typography>
         <Box sx={{ display: "flex", gap: 1 }}>
-          {selectedRowKeys.length > 0 && (
-            <>
-              {(remindStatus === null || remindStatus === 0) && (
-                <Button
-                  variant="contained"
-                  color="info"
-                  startIcon={<NotificationsActiveIcon />}
-                  onClick={handleSelectedReminder}
-                  disabled={isSendingReminder}
-                >
-                  Nhắc nợ ({selectedRowKeys.length})
-                </Button>
-              )}
-              {remindStatus === 1 && (
-                <>
-                  <Button
-                    variant="contained"
-                    color="success"
-                    startIcon={<NotificationsActiveIcon />}
-                    onClick={handleSelectedReminder}
-                    disabled={isSendingReminder}
-                  >
-                    Nhắc lại ({selectedRowKeys.length})
-                  </Button>
-                  <Button
-                    variant="contained"
-                    color="error"
-                    startIcon={<WarningAmberIcon />}
-                    onClick={handleSendOverdueSelected}
-                    disabled={isSendingOverdue}
-                  >
-                    Quá hạn ({selectedRowKeys.length})
-                  </Button>
-                </>
-              )}
-              {(remindStatus === null) && (
-                <Button
-                  variant="contained"
-                  color="error"
-                  startIcon={<WarningAmberIcon />}
-                  onClick={handleSendOverdueSelected}
-                  disabled={isSendingOverdue}
-                >
-                  Quá hạn ({selectedRowKeys.length})
-                </Button>
-              )}
-              {remindStatus === 2 && (
-                <Button
-                  variant="contained"
-                  color="error"
-                  startIcon={<WaterDropIcon />}
-                  onClick={handleSendWaterCutoffSelected}
-                  disabled={isSendingCutoff}
-                >
-                  Cúp nước ({selectedRowKeys.length})
-                </Button>
-              )}
-              <Button
-                variant="contained"
-                color="secondary"
-                startIcon={<SendIcon />}
-                onClick={handleSendInvoiceNotification}
-                disabled={isSendingInvoiceNotify}
-              >
-                Gửi TB hóa đơn ({selectedRowKeys.length})
-              </Button>
-              {(() => {
-                const paidCount = selectedRowKeys.filter((k) => {
-                  const inv = invoices.find((i: AdminInvoice) => i.id === k);
-                  return inv && inv.paymentStatus === 2;
-                }).length;
-                return paidCount > 0 ? (
-                  <Button
-                    variant="contained"
-                    color="success"
-                    startIcon={<SendIcon />}
-                    onClick={handleSendPaymentNotification}
-                    disabled={isSendingPaymentNotify}
-                  >
-                    Gửi TB thanh toán ({paidCount})
-                  </Button>
-                ) : null;
-              })()}
-            </>
-          )}
+          
           {yearMonth && (
             <Button
               variant="outlined"
@@ -948,9 +668,9 @@ function InvoicesContent() {
         <Box sx={{ display: "flex", gap: 2, mb: 2, flexWrap: "wrap", alignItems: "center" }}>
           <TextField
             size="small"
-            placeholder="Tìm theo Mã KH..."
-            value={digiCode}
-            onChange={(e) => setDigiCode(e.target.value)}
+            placeholder="Tìm theo Mã / Tên KH..."
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
             InputProps={{
               startAdornment: (
                 <InputAdornment position="start">
@@ -958,23 +678,9 @@ function InvoicesContent() {
                 </InputAdornment>
               ),
             }}
-            sx={{ width: 180 }}
+            sx={{ width: 250 }}
           />
-          <TextField
-            size="small"
-            placeholder="Tìm theo Tên KH..."
-            value={customerName}
-            onChange={(e) => setCustomerName(e.target.value)}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <SearchIcon fontSize="small" />
-                </InputAdornment>
-              ),
-            }}
-            sx={{ width: 220 }}
-          />
-          <DatePicker
+                    <DatePicker
             picker="month"
             placeholder="Chọn kỳ (Tháng/Năm)"
             format="MM/YYYY"
@@ -982,7 +688,6 @@ function InvoicesContent() {
             allowClear
             style={{ width: 180 }}
           />
-          
           <Select
             placeholder="Trạng thái thanh toán"
             allowClear
@@ -994,25 +699,6 @@ function InvoicesContent() {
             }}
             options={STATUS_OPTIONS}
           />
-
-          <Select
-            placeholder="Trạng thái nhắc nợ"
-            allowClear
-            style={{ width: 180 }}
-            value={remindStatus ?? ""}
-            onChange={(val) => {
-              setRemindStatus(val !== "" && val !== null && val !== undefined ? Number(val) : null);
-              setPagination((p) => ({ ...p, page: 1 }));
-            }}
-            options={[
-              { label: "Tất cả nhắc nợ", value: "" },
-              { label: "Đã nhắc nợ", value: 1 },
-              { label: "Chưa nhắc nợ", value: 0 },
-              { label: "Nhắc nợ quá hạn", value: 2 },
-              { label: "Cúp nước", value: 3 },
-            ]}
-          />
-
           <Select
             placeholder="Tuyến đường"
             allowClear
@@ -1030,22 +716,6 @@ function InvoicesContent() {
               value: r.id,
             }))}
           />
-
-          <Select
-            placeholder="TB hóa đơn"
-            allowClear
-            style={{ width: 160 }}
-            value={invoiceNotifyStatus ?? ""}
-            onChange={(val) => {
-              setInvoiceNotifyStatus(val !== "" && val !== null && val !== undefined ? Number(val) : null);
-              setPagination((p) => ({ ...p, page: 1 }));
-            }}
-            options={[
-              { label: "Tất cả", value: "" },
-              { label: "Chưa gửi TB", value: 0 },
-              { label: "Đã gửi TB", value: 1 },
-            ]}
-          />
         </Box>
 
         {!yearMonth ? (
@@ -1057,7 +727,7 @@ function InvoicesContent() {
         ) : (
           <Table
             rowKey="id"
-            rowSelection={rowSelection}
+            
             dataSource={invoices}
             columns={columns}
             loading={isLoading}

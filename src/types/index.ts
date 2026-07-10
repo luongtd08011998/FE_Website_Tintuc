@@ -461,6 +461,8 @@ export interface AdminInvoice {
   qrUrl: string | null;
   blankNo: string | null;
   roadId: number | null;
+  invStatus?: number;
+  invStatusLabel?: string;
 }
 
 export interface AdminInvoiceParams {
@@ -472,6 +474,8 @@ export interface AdminInvoiceParams {
   digiCode?: string;
   remindStatus?: number;
   invoiceNotifyStatus?: number;
+  paymentNotifyStatus?: number;
+  invStatus?: number;
   roadId?: number;
 }
 
