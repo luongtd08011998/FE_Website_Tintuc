@@ -9,7 +9,7 @@
 
 ```
 Development: http://localhost:8080/api/v1
-Production:  https://api.example.com/api/v1
+Production:  https://toctienltd.vn/api/v1
 ```
 
 ---
@@ -1188,6 +1188,72 @@ Upload a single file to the server. The returned `fileName` is then used to upda
 | POST | /admin/invoices/send-debt-reminder | 🔒 | Gửi nhắc nợ |
 | POST | /admin/invoices/send-overdue-reminder | 🔒 | Gửi thông báo quá hạn |
 | POST | /admin/invoices/send-water-cutoff | 🔒 | Gửi thông báo cúp nước |
+| POST | /qlkh/paybill/qr | 🔒 | Sinh mã QR thanh toán Payoo (VietUnion) |
+
+---
+
+## 13. Qlkh — Paybill QR
+
+### POST /qlkh/paybill/qr 🔒
+
+Sinh mã QR thanh toán động qua cổng Payoo (VietUnion).
+Truyền lên `customerId` và mảng `monthInvoiceIds` — BE tính tổng tiền, kết nối Paybill và trả về ảnh QR dưới dạng Base64.
+
+> **Lưu ý:** Endpoint hiện bỏ qua xác thực (dùng trong giai đoạn test). Admin token hoạt động bình thường.
+
+**Request Body:**
+```json
+{
+  "customerId": 542,
+  "monthInvoiceIds": [803264]
+}
+```
+
+| Field | Type | Mô tả |
+|-------|------|-------|
+| `customerId` | Number | ID khách hàng (lấy từ field `customerId` của AdminInvoice) |
+| `monthInvoiceIds` | Number[] | Mảng ID hóa đơn cần thanh toán (lấy từ field `id` của AdminInvoice) |
+
+**Success Response (200 OK):**
+```json
+{
+  "qrContent": "iVBORw0KGgoAAAANSUhEUg...",
+  "qrIdentify": "QR9HEP9Y",
+  "expiredDate": "18092026161247",
+  "totalAmount": 180550,
+  "periods": ["07/2026"]
+}
+```
+
+| Field | Type | Mô tả |
+|-------|------|-------|
+| `qrContent` | string | Chuỗi ảnh QR mã hóa Base64 thuần (chưa có `data:image/png;base64,` prefix) |
+| `qrIdentify` | string | Mã định danh phiên giao dịch QR của Payoo |
+| `expiredDate` | string | Hạn sử dụng QR, format `DDMMYYYYHHmmss` |
+| `totalAmount` | number | Tổng tiền các hóa đơn (VND) |
+| `periods` | string[] | Danh sách kỳ hóa đơn, VD: `["07/2026"]` |
+
+**Render ảnh QR (React):**
+```tsx
+<img
+  src={`data:image/png;base64,${response.qrContent}`}
+  alt="QR Thanh Toán"
+  width={260}
+/>
+```
+
+**Liên kết dữ liệu với `/admin/invoices`:**
+```
+AdminInvoice.customerId    → PayooQrRequest.customerId
+AdminInvoice.id            → PayooQrRequest.monthInvoiceIds[0]
+```
+
+**Errors:**
+| Status | When |
+|--------|------|
+| 400 | customerId hoặc monthInvoiceIds không hợp lệ |
+| 500 | Lỗi kết nối Payoo gateway |
+
 
 ---
 

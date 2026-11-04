@@ -445,6 +445,7 @@ export interface Road {
 
 export interface AdminInvoice {
   id: number;
+  customerId?: number; // ← Mới: ID khách hàng (dùng khi gọi API Payoo QR)
   digiCode: string;
   customerName: string;
   totalAmount: number;
@@ -463,6 +464,25 @@ export interface AdminInvoice {
   roadId: number | null;
   invStatus?: number;
   invStatusLabel?: string;
+}
+
+// ─── Payoo QR ─────────────────────────────────────────────────────────────────
+
+export interface PayooQrRequest {
+  customerId: number;
+  monthInvoiceIds: number[];
+}
+
+export interface PayooQrResponse {
+  /** Chuỗi ảnh QR đã mã hóa Base64 thuần (chưa có data URI prefix) */
+  qrContent: string;
+  /** Mã định danh phiên giao dịch QR của Payoo, VD: "QR9HEP9Y" */
+  qrIdentify: string;
+  /** Hạn sử dụng QR, format: DDMMYYYYHHmmss, VD: "18092026161247" */
+  expiredDate: string;
+  totalAmount: number;
+  /** Danh sách kỳ hóa đơn, VD: ["07/2026", "08/2026"] */
+  periods: string[];
 }
 
 export interface AdminInvoiceParams {

@@ -81,11 +81,6 @@ function InvoicesContent() {
   const [isSendingCutoff, setIsSendingCutoff] = useState(false);
   const [isSendingInvoiceNotify, setIsSendingInvoiceNotify] = useState(false);
   const [isSendingPaymentNotify, setIsSendingPaymentNotify] = useState(false);
-  const [qrModal, setQrModal] = useState<{ open: boolean; url: string | null; customerName: string }>({
-    open: false,
-    url: null,
-    customerName: "",
-  });
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -530,7 +525,6 @@ function InvoicesContent() {
     });
   };
 
-
   const rowSelection = {
     selectedRowKeys,
     onChange: (keys: React.Key[]) => setSelectedRowKeys(keys),
@@ -782,30 +776,6 @@ function InvoicesContent() {
         </Box>
       </Modal>
 
-      {/* Modal Xem QR */}
-      <Modal
-        open={qrModal.open}
-        title={`Mã QR thanh toán - ${qrModal.customerName}`}
-        footer={null}
-        onCancel={() => setQrModal({ open: false, url: null, customerName: "" })}
-      >
-        <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", p: 2 }}>
-          {qrModal.url ? (
-            <>
-              <img 
-                src={qrModal.url} 
-                alt={`Mã QR thanh toán cho KH ${qrModal.customerName}`} 
-                style={{ width: '100%', maxWidth: '300px', height: 'auto', objectFit: 'contain' }}
-              />
-              <Typography variant="body1" sx={{ mt: 2, fontWeight: 500 }}>
-                Quét mã để thanh toán
-              </Typography>
-            </>
-          ) : (
-            <Typography color="text.secondary">Không có mã QR</Typography>
-          )}
-        </Box>
-      </Modal>
     </Box>
   );
 }

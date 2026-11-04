@@ -1,5 +1,5 @@
 import axiosInstance from "@/lib/axios";
-import type { ApiResponse, PaginatedData, AdminInvoice, AdminInvoiceParams } from "@/types";
+import type { ApiResponse, PaginatedData, AdminInvoice, AdminInvoiceParams, PayooQrRequest, PayooQrResponse } from "@/types";
 
 export const invoiceService = {
   getAll: async (params?: AdminInvoiceParams) => {
@@ -40,5 +40,9 @@ export const invoiceService = {
     return axiosInstance.post<ApiResponse<{ sentCount: number; skipCount: number }>>("/admin/invoices/send-payment-notification", {
       monthInvoiceIds,
     });
+  },
+
+  getQrCode: async (payload: PayooQrRequest) => {
+    return axiosInstance.post<ApiResponse<PayooQrResponse>>("/qlkh/paybill/qr", payload);
   },
 };

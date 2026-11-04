@@ -81,11 +81,24 @@ function InvoicesContent() {
   const [isSendingCutoff, setIsSendingCutoff] = useState(false);
   const [isSendingInvoiceNotify, setIsSendingInvoiceNotify] = useState(false);
   const [isSendingPaymentNotify, setIsSendingPaymentNotify] = useState(false);
-  const [qrModal, setQrModal] = useState<{ open: boolean; url: string | null; customerName: string }>({
+  const [qrModal, setQrModal] = useState<{
+    open: boolean;
+    qrContent: string | null;     // Base64 thuần
+    qrIdentify: string | null;
+    expiredDate: string | null;   // Format gốc từ BE: "DDMMYYYYHHmmss"
+    totalAmount: number | null;
+    periods: string[];
+    customerName: string;
+  }>({
     open: false,
-    url: null,
+    qrContent: null,
+    qrIdentify: null,
+    expiredDate: null,
+    totalAmount: null,
+    periods: [],
     customerName: "",
   });
+  const [isLoadingQr, setIsLoadingQr] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -530,6 +543,67 @@ function InvoicesContent() {
     });
   };
 
+  // ── Payoo QR Thanh toán ──
+  const parseExpiredDate = (raw: string): string => {
+    // Format BE: DDMMYYYYHHmmss → "HH:mm ngày DD/MM/YYYY"
+    if (!raw || raw.length < 14) return raw;
+    const dd = raw.slice(0, 2);
+    const mm = raw.slice(2, 4);
+    const yyyy = raw.slice(4, 8);
+    const HH = raw.slice(8, 10);
+    const mi = raw.slice(10, 12);
+    return `${HH}:${mi} ngày ${dd}/${mm}/${yyyy}`;
+  };
+
+  const handleShowQr = async (record: AdminInvoice) => {
+    if (!record.customerId) {
+      appMessage.error("Không tìm thấy customerId cho hóa đơn này.");
+      return;
+    }
+    setQrModal({
+      open: true,
+      qrContent: null,
+      qrIdentify: null,
+      expiredDate: null,
+      totalAmount: null,
+      periods: [],
+      customerName: record.customerName,
+    });
+    setIsLoadingQr(true);
+    try {
+      const res = await invoiceService.getQrCode({
+        customerId: record.customerId,
+        monthInvoiceIds: [record.id],
+      });
+      const qr = res.data?.data;
+      if (!qr?.qrContent) throw new Error("Không nhận được dữ liệu QR từ máy chủ.");
+      setQrModal((prev) => ({
+        ...prev,
+        qrContent: qr.qrContent,
+        qrIdentify: qr.qrIdentify,
+        expiredDate: qr.expiredDate,
+        totalAmount: qr.totalAmount,
+        periods: qr.periods ?? [],
+      }));
+    } catch (error: any) {
+      const serverMsg: string = error?.response?.data?.message ?? error?.message ?? "Unknown error";
+      const isAlreadyPaid = error?.response?.status === 400 && serverMsg.includes("đã được thanh toán");
+
+      if (isAlreadyPaid) {
+        appMessage.warning("Hóa đơn này vừa được thanh toán. Danh sách sẽ được cập nhật lại.");
+        mutate(); // refresh bảng để sync trạng thái mới từ BE
+      } else {
+        appMessage.error("Lỗi sinh mã QR: " + serverMsg);
+      }
+      setQrModal({ open: false, qrContent: null, qrIdentify: null, expiredDate: null, totalAmount: null, periods: [], customerName: "" });
+    } finally {
+      setIsLoadingQr(false);
+    }
+  };
+
+  const closeQrModal = () => {
+    setQrModal({ open: false, qrContent: null, qrIdentify: null, expiredDate: null, totalAmount: null, periods: [], customerName: "" });
+  };
 
   const rowSelection = {
     selectedRowKeys,
@@ -614,16 +688,16 @@ function InvoicesContent() {
         const unpaid = record.paymentStatus === 1 && !isDeadInvoice;
         const paid = record.paymentStatus === 2 && !isDeadInvoice;
 
-        const qrButton = record.qrUrl ? (
+        const qrButton = record.customerId ? (
           <Button
             key="qr"
             variant="outlined"
             color="info"
             size="small"
             startIcon={<QrCodeIcon />}
-            onClick={() => setQrModal({ open: true, url: record.qrUrl, customerName: record.customerName })}
+            onClick={() => handleShowQr(record)}
           >
-            Xem QR
+            QR Payoo
           </Button>
         ) : null;
 
@@ -1071,27 +1145,72 @@ function InvoicesContent() {
         </Box>
       </Modal>
 
-      {/* Modal Xem QR */}
+      {/* Modal Xem QR - Payoo */}
       <Modal
         open={qrModal.open}
-        title={`Mã QR thanh toán - ${qrModal.customerName}`}
+        title={
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            <QrCodeIcon color="primary" />
+            <span>Mã QR Thanh Toán Payoo</span>
+          </Box>
+        }
         footer={null}
-        onCancel={() => setQrModal({ open: false, url: null, customerName: "" })}
+        onCancel={closeQrModal}
+        width={400}
+        centered
       >
-        <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", p: 2 }}>
-          {qrModal.url ? (
+        <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", p: 2, gap: 2 }}>
+          {isLoadingQr ? (
+            <Box sx={{ py: 6, display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
+              <Typography color="text.secondary" variant="body2">Đang sinh mã QR, vui lòng chờ...</Typography>
+            </Box>
+          ) : qrModal.qrContent ? (
             <>
-              <img 
-                src={qrModal.url} 
-                alt={`Mã QR thanh toán cho KH ${qrModal.customerName}`} 
-                style={{ width: '100%', maxWidth: '300px', height: 'auto', objectFit: 'contain' }}
-              />
-              <Typography variant="body1" sx={{ mt: 2, fontWeight: 500 }}>
-                Quét mã để thanh toán
+              <Box sx={{ border: "2px solid", borderColor: "primary.main", borderRadius: 2, p: 1, bgcolor: "#fff" }}>
+                <img
+                  src={`data:image/png;base64,${qrModal.qrContent}`}
+                  alt={`Mã QR thanh toán cho KH ${qrModal.customerName}`}
+                  style={{ width: 260, height: 260, display: "block", objectFit: "contain" }}
+                />
+              </Box>
+              <Box sx={{ width: "100%", bgcolor: "grey.50", borderRadius: 2, p: 2, display: "flex", flexDirection: "column", gap: 1 }}>
+                <Box sx={{ display: "flex", justifyContent: "space-between" }}>
+                  <Typography variant="caption" color="text.secondary">Khách hàng</Typography>
+                  <Typography variant="body2" fontWeight={600}>{qrModal.customerName}</Typography>
+                </Box>
+                {qrModal.totalAmount !== null && (
+                  <Box sx={{ display: "flex", justifyContent: "space-between" }}>
+                    <Typography variant="caption" color="text.secondary">Tổng tiền</Typography>
+                    <Typography variant="body2" fontWeight={700} color="error.main">
+                      {formatCurrency(qrModal.totalAmount)}
+                    </Typography>
+                  </Box>
+                )}
+                {qrModal.periods.length > 0 && (
+                  <Box sx={{ display: "flex", justifyContent: "space-between" }}>
+                    <Typography variant="caption" color="text.secondary">Kỳ hóa đơn</Typography>
+                    <Typography variant="body2">{qrModal.periods.join(", ")}</Typography>
+                  </Box>
+                )}
+                {qrModal.qrIdentify && (
+                  <Box sx={{ display: "flex", justifyContent: "space-between" }}>
+                    <Typography variant="caption" color="text.secondary">Mã giao dịch</Typography>
+                    <Typography variant="body2" sx={{ fontFamily: "monospace" }}>{qrModal.qrIdentify}</Typography>
+                  </Box>
+                )}
+                {qrModal.expiredDate && (
+                  <Box sx={{ display: "flex", justifyContent: "space-between" }}>
+                    <Typography variant="caption" color="text.secondary">Hạn QR</Typography>
+                    <Typography variant="body2" color="warning.main">{parseExpiredDate(qrModal.expiredDate)}</Typography>
+                  </Box>
+                )}
+              </Box>
+              <Typography variant="caption" color="text.secondary" align="center">
+                Quét mã QR bằng ứng dụng ngân hàng để thanh toán
               </Typography>
             </>
           ) : (
-            <Typography color="text.secondary">Không có mã QR</Typography>
+            <Typography color="text.secondary">Không có dữ liệu QR.</Typography>
           )}
         </Box>
       </Modal>

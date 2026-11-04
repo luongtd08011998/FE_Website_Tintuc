@@ -17,7 +17,7 @@ const nextConfig: NextConfig = {
       },
       {
         protocol: "https",
-        hostname: "your-backend-domain.com",
+        hostname: "toctienltd.vn",
         pathname: "/**",
       },
     ],
