@@ -425,14 +425,29 @@ export interface Media {
   fileType: string;
   fileSize: number;
   uploadedBy: number;
+  folderId?: number | null;
   createdAt: string;
+}
+
+export interface MediaFolder {
+  id: number;
+  name: string;
+  parentId: number | null;
+  itemCount: number;
+  subfolderCount: number;
+  createdBy: number;
+  createdAt: string;
+  updatedAt: string | null;
 }
 
 export interface MediaParams {
   page?: number;
   pageSize?: number;
+  size?: number;
   title?: string;
   fileType?: string;
+  folderId?: number | null;
+  rootOnly?: boolean;
 }
 
 // ─── Invoice ──────────────────────────────────────────────────────────────────

@@ -1319,3 +1319,107 @@ Lấy danh sách hóa đơn có phân trang và bộ lọc.
 
 > **Lưu ý:** `invoiceNo` = `blankNo` (lấy từ DB, không gọi VNPT real-time).
 > `roadName` không trả về trong response — FE tự join từ danh sách `/admin/roads`.
+
+---
+
+## 14. Media & Media Folders
+
+### GET /media 🔓
+Lấy danh sách media có phân trang, hỗ trợ lọc theo thư mục (`folderId`) hoặc chỉ lấy file ngoài gốc (`rootOnly`).
+
+**Query Parameters:**
+| Param | Type | Mô tả |
+|-------|------|-------|
+| `page` | int | Trang (1-based) |
+| `size` | int | Số bản ghi mỗi trang |
+| `title` | string | Tìm theo tiêu đề |
+| `fileType` | string | Lọc theo phần mở rộng (`jpg`, `png`, `pdf`, `docx`...) |
+| `folderId` | Long | Lọc media nằm trong thư mục có ID tương ứng |
+| `rootOnly` | boolean | Nếu `true` (và `folderId` = null), chỉ lấy các file nằm ngoài thư mục gốc |
+
+### POST /media 🔒
+Upload một file vào thư viện media (form-data: `file`, `title` (optional), `folderId` (optional)).
+
+### PATCH /media/move 🔒
+Di chuyển một hoặc nhiều media sang thư mục khác (hoặc ra ngoài thư mục gốc khi `folderId = null`).
+
+**Request Body:**
+```json
+{
+  "mediaIds": [1, 2, 3],
+  "folderId": 5
+}
+```
+
+### GET /media/folders 🔓
+Lấy danh sách thư mục media kèm số lượng tệp (`itemCount`) và số thư mục con (`subfolderCount`).
+- Query params: `parentId` (optional), `all` (boolean, default `false` — nếu `true` trả về tất cả thư mục).
+
+### POST /media/folders 🔒
+Tạo thư mục mới (nếu trùng tên trong cùng `parentId` sẽ trả về thư mục đã tồn tại).
+
+**Request Body:**
+```json
+{
+  "name": "Tên thư mục",
+  "parentId": null
+}
+```
+
+### PUT /media/folders/{id} 🔒
+Đổi tên hoặc di chuyển thư mục.
+
+### DELETE /media/folders/{id} 🔒
+Xóa thư mục (các file và thư mục con bên trong được tự động chuyển ra thư mục cha/gốc, không bị xóa mất file).
+
+---
+
+## 14. Media & Media Folders
+
+### GET /media 🔓
+Lấy danh sách media có phân trang, hỗ trợ lọc theo thư mục (`folderId`) hoặc chỉ lấy file ngoài gốc (`rootOnly`).
+
+**Query Parameters:**
+| Param | Type | Mô tả |
+|-------|------|-------|
+| `page` | int | Trang (1-based) |
+| `size` | int | Số bản ghi mỗi trang |
+| `title` | string | Tìm theo tiêu đề |
+| `fileType` | string | Lọc theo phần mở rộng (`jpg`, `png`, `pdf`, `docx`...) |
+| `folderId` | Long | Lọc media nằm trong thư mục có ID tương ứng |
+| `rootOnly` | boolean | Nếu `true` (và `folderId` = null), chỉ lấy các file nằm ngoài thư mục gốc |
+
+### POST /media 🔒
+Upload một file vào thư viện media (form-data: `file`, `title` (optional), `folderId` (optional)).
+
+### PATCH /media/move 🔒
+Di chuyển một hoặc nhiều media sang thư mục khác (hoặc ra ngoài thư mục gốc khi `folderId = null`).
+
+**Request Body:**
+```json
+{
+  "mediaIds": [1, 2, 3],
+  "folderId": 5
+}
+```
+
+### GET /media/folders 🔓
+Lấy danh sách thư mục media kèm số lượng tệp (`itemCount`) và số thư mục con (`subfolderCount`).
+- Query params: `parentId` (optional), `all` (boolean, default `false` — nếu `true` trả về tất cả thư mục).
+
+### POST /media/folders 🔒
+Tạo thư mục mới (nếu trùng tên trong cùng `parentId` sẽ trả về thư mục đã tồn tại).
+
+**Request Body:**
+```json
+{
+  "name": "Tên thư mục",
+  "parentId": null
+}
+```
+
+### PUT /media/folders/{id} 🔒
+Đổi tên hoặc di chuyển thư mục.
+
+### DELETE /media/folders/{id} 🔒
+Xóa thư mục (các file và thư mục con bên trong được tự động chuyển ra thư mục cha/gốc, không bị xóa mất file).

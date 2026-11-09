@@ -9,12 +9,15 @@ import {
   IconButton,
   Tooltip,
   Stack,
+  Checkbox,
+  Chip,
 } from "@mui/material";
 import DeleteIcon from "@mui/icons-material/Delete";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import DriveFileMoveIcon from "@mui/icons-material/DriveFileMove";
 import PictureAsPdfIcon from "@mui/icons-material/PictureAsPdf";
 import DescriptionIcon from "@mui/icons-material/Description";
-import ImageIcon from "@mui/icons-material/Image";
+import FolderOutlinedIcon from "@mui/icons-material/FolderOutlined";
 import { App } from "antd";
 import type { Media } from "@/types";
 import { getFileUrl } from "@/services/file";
@@ -23,10 +26,22 @@ import { formatFileSize, copyToClipboard } from "@/lib/utils";
 interface MediaCardProps {
   media: Media;
   onDelete: (id: number) => void;
+  onMove?: (media: Media) => void;
   canDelete: boolean;
+  selected?: boolean;
+  onToggleSelect?: (id: number) => void;
+  folderName?: string | null;
 }
 
-export default function MediaCard({ media, onDelete, canDelete }: MediaCardProps) {
+export default function MediaCard({
+  media,
+  onDelete,
+  onMove,
+  canDelete,
+  selected = false,
+  onToggleSelect,
+  folderName,
+}: MediaCardProps) {
   const { notification, modal } = App.useApp();
   const fullUrl = getFileUrl(media.fileUrl);
 
@@ -59,12 +74,20 @@ export default function MediaCard({ media, onDelete, canDelete }: MediaCardProps
 
   return (
     <Card
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData("application/x-media-id", String(media.id));
+      }}
       sx={{
         height: "100%",
         display: "flex",
         flexDirection: "column",
         position: "relative",
+        border: "2px solid",
+        borderColor: selected ? "primary.main" : "transparent",
+        transition: "all 0.15s ease",
         "&:hover .media-actions": { opacity: 1 },
+        "&:hover .media-checkbox": { opacity: 1 },
       }}
     >
       <Box sx={{ position: "relative", pt: "60%", bgcolor: "grey.100" }}>
@@ -105,17 +128,40 @@ export default function MediaCard({ media, onDelete, canDelete }: MediaCardProps
           </Box>
         )}
 
+        {/* Checkbox chọn nhiều file */}
+        {onToggleSelect && (
+          <Box
+            className="media-checkbox"
+            sx={{
+              position: "absolute",
+              top: 8,
+              left: 8,
+              opacity: selected ? 1 : 0,
+              transition: "opacity 0.2s",
+              bgcolor: "rgba(255, 255, 255, 0.9)",
+              borderRadius: 1,
+            }}
+          >
+            <Checkbox
+              size="small"
+              checked={selected}
+              onChange={() => onToggleSelect(media.id)}
+              sx={{ p: 0.5 }}
+            />
+          </Box>
+        )}
+
         <Stack
           className="media-actions"
           direction="row"
-          spacing={1}
+          spacing={0.5}
           sx={{
             position: "absolute",
             top: 8,
             right: 8,
             opacity: 0,
             transition: "opacity 0.2s",
-            bgcolor: "rgba(255, 255, 255, 0.8)",
+            bgcolor: "rgba(255, 255, 255, 0.9)",
             borderRadius: 1,
             p: 0.5,
           }}
@@ -125,6 +171,13 @@ export default function MediaCard({ media, onDelete, canDelete }: MediaCardProps
               <ContentCopyIcon fontSize="small" />
             </IconButton>
           </Tooltip>
+          {canDelete && onMove && (
+            <Tooltip title="Chuyển vào thư mục">
+              <IconButton size="small" color="primary" onClick={() => onMove(media)}>
+                <DriveFileMoveIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          )}
           {canDelete && (
             <Tooltip title="Xóa">
               <IconButton size="small" color="error" onClick={handleDelete}>
@@ -144,6 +197,17 @@ export default function MediaCard({ media, onDelete, canDelete }: MediaCardProps
         >
           {media.title}
         </Typography>
+
+        {folderName && (
+          <Chip
+            icon={<FolderOutlinedIcon sx={{ fontSize: "14px !important" }} />}
+            label={folderName}
+            size="small"
+            variant="outlined"
+            sx={{ mt: 0.5, height: 20, fontSize: "0.7rem" }}
+          />
+        )}
+
         <Box
           sx={{
             display: "flex",
