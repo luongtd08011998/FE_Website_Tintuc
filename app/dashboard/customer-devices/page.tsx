@@ -67,7 +67,7 @@ function CustomerDevicesContent() {
     ["customer-devices", pagination.page, pagination.size, statusFilter, activeFilter, roadFilter, debouncedKeyword],
     () => {
       const params: Record<string, unknown> = {
-        page: pagination.page - 1,
+        page: pagination.page, // Spring đã cấu hình one-indexed-parameters: true (1-based)
         size: pagination.size,
       };
       if (statusFilter) params.status = statusFilter;
@@ -91,7 +91,7 @@ function CustomerDevicesContent() {
   const handleExport = async () => {
     setExporting(true);
     try {
-      const params: Record<string, unknown> = { page: 0, size: 999999 };
+      const params: Record<string, unknown> = { page: 1, size: 999999 };
       if (statusFilter) params.status = statusFilter;
       if (activeFilter != null) params.isActive = activeFilter;
       if (roadFilter != null) params.roadId = roadFilter;

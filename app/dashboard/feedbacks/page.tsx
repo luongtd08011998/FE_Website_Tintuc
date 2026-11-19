@@ -52,12 +52,18 @@ function FeedbacksContent() {
   const [pagination, setPagination] = useState({ page: 1, size: 10 });
   const [keyword, setKeyword] = useState("");
   const [customerSearch, setCustomerSearch] = useState("");
+  const [issueTypeFilter, setIssueTypeFilter] = useState<IssueType | undefined>(undefined);
+  const [dateRange, setDateRange] = useState<[string, string] | null>(null);
   const [debounced, setDebounced] = useState({
     keyword: "",
     customerSearch: "",
   });
 
   const statusFilter = searchParams.get("status") as FeedbackStatus | null;
+
+  useEffect(() => {
+    setPagination((p) => ({ ...p, page: 1 }));
+  }, [statusFilter]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -72,17 +78,37 @@ function FeedbacksContent() {
 
   const fetcher = useCallback(() => {
     const params: Record<string, unknown> = {
-      page: pagination.page - 1,
+      page: pagination.page, // Spring đã cấu hình one-indexed-parameters: true (1-based)
       size: pagination.size,
     };
     if (debounced.keyword) params.keyword = debounced.keyword;
     if (debounced.customerSearch) params.customerSearch = debounced.customerSearch;
     if (statusFilter) params.status = statusFilter;
+    if (issueTypeFilter) params.issueType = issueTypeFilter;
+    if (dateRange?.[0]) params.createdFrom = `${dateRange[0]}T00:00:00`;
+    if (dateRange?.[1]) params.createdTo = `${dateRange[1]}T23:59:59`;
     return feedbackService.getAll(params as Parameters<typeof feedbackService.getAll>[0]);
-  }, [pagination.page, pagination.size, debounced.keyword, debounced.customerSearch, statusFilter]);
+  }, [
+    pagination.page,
+    pagination.size,
+    debounced.keyword,
+    debounced.customerSearch,
+    statusFilter,
+    issueTypeFilter,
+    dateRange,
+  ]);
 
-  const { data, isLoading, mutate } = useSWR(
-    ["feedbacks", pagination.page, pagination.size, debounced.keyword, debounced.customerSearch, statusFilter],
+  const { data, isLoading } = useSWR(
+    [
+      "feedbacks",
+      pagination.page,
+      pagination.size,
+      debounced.keyword,
+      debounced.customerSearch,
+      statusFilter,
+      issueTypeFilter,
+      dateRange,
+    ],
     fetcher,
   );
 
@@ -98,8 +124,11 @@ function FeedbacksContent() {
 
   const handleDateRangeChange = (_: unknown, dateStrings: [string, string]) => {
     setPagination((p) => ({ ...p, page: 1 }));
-    // Re-fetch with date params
-    mutate();
+    if (dateStrings[0] && dateStrings[1]) {
+      setDateRange(dateStrings);
+    } else {
+      setDateRange(null);
+    }
   };
 
   const columns = [
@@ -256,7 +285,11 @@ function FeedbacksContent() {
             placeholder="Loại vấn đề"
             allowClear
             style={{ width: 160 }}
-            onChange={() => {}}
+            value={issueTypeFilter}
+            onChange={(val) => {
+              setIssueTypeFilter(val);
+              setPagination((p) => ({ ...p, page: 1 }));
+            }}
             options={ISSUE_TYPE_OPTIONS}
           />
           <DatePicker.RangePicker
