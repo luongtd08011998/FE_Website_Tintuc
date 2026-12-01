@@ -484,7 +484,8 @@ export interface AdminInvoice {
 // ─── Payoo QR ─────────────────────────────────────────────────────────────────
 
 export interface PayooQrRequest {
-  customerId: number;
+  customerId?: number;
+  digiCode?: string;
   monthInvoiceIds: number[];
 }
 
@@ -597,3 +598,141 @@ export interface CustomerDeviceListParams {
   page?: number;
   size?: number;
 }
+
+// ─── Online CSKH Chat (Hybrid CQRS + Firestore) ──────────────────────────────
+
+export type ChatMessageType = "TEXT" | "IMAGE" | "BILL_CARD" | "SYSTEM";
+
+export type ChatSenderType = "CUSTOMER" | "STAFF" | "SYSTEM";
+
+export type ConversationStatus = "OPEN" | "RESOLVED";
+
+export type SystemEventType =
+  | "OUT_OF_HOURS"
+  | "CONVERSATION_RESOLVED"
+  | "CONVERSATION_REOPENED";
+
+export interface FirebaseCustomTokenResponse {
+  firebase_custom_token: string;
+  uid: string;
+  customer_code?: string | null;
+  staff_id?: number | null;
+  expires_in_seconds: number;
+}
+
+export interface ChatAttachment {
+  url: string;
+  file_name: string;
+  mime_type: string;
+  size_bytes: number;
+  width?: number | null;
+  height?: number | null;
+}
+
+export interface BillCardSnapshot {
+  month_invoice_id: number;
+  customer_code: string;
+  year_month: string;
+  period_display: string;
+  old_val?: number | null;
+  new_val?: number | null;
+  consumption?: number | null;
+  amount: number;
+  env_fee: number;
+  tax_fee: number;
+  total_amount: number;
+  payment_status: number;
+  payment_status_label: string;
+  inv_status: number;
+  inv_status_label: string;
+  fkey?: string | null;
+  blank_no?: string | null;
+}
+
+export interface ChatSystemMetadata {
+  event_type: SystemEventType;
+  triggered_by_staff_id?: number | null;
+}
+
+export interface ChatCustomerInfo {
+  name: string;
+  phone: string;
+  address: string;
+  is_water_cut: number;
+}
+
+export interface ChatLastMessageSummary {
+  message_id: string;
+  sender_type: ChatSenderType;
+  sender_name: string;
+  message_type: ChatMessageType;
+  preview_text: string;
+  created_at: string | null;
+}
+
+export interface ChatConversation {
+  customer_code: string;
+  customer_id: number | null;
+  customer_info: ChatCustomerInfo | null;
+  status: ConversationStatus;
+  unread_admin_count: number;
+  unread_customer_count: number;
+  last_message: ChatLastMessageSummary | null;
+  last_message_at: string | null;
+  last_message_at_ms?: number;
+  last_admin_read_at?: string | null;
+  last_customer_read_at?: string | null;
+  assigned_staff_id?: number | null;
+  assigned_staff_name?: string | null;
+  resolved_at?: string | null;
+  resolved_by_staff_id?: number | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface ChatMessage {
+  message_id: string;
+  client_message_id: string;
+  customer_code: string;
+  sender_type: ChatSenderType;
+  sender_id: string;
+  sender_name: string;
+  sender_avatar?: string | null;
+  message_type: ChatMessageType;
+  content: string;
+  attachments: ChatAttachment[];
+  bill_card?: BillCardSnapshot | null;
+  system_metadata?: ChatSystemMetadata | null;
+  is_read: boolean;
+  read_at?: string | null;
+  read_by_staff_id?: number | null;
+  created_at: string | null;
+  created_at_ms: number;
+  local_status?: "SENDING" | "SENT" | "FAILED";
+  local_error?: string;
+}
+
+export interface SendChatMessagePayload {
+  client_message_id: string;
+  message_type: ChatMessageType;
+  content?: string;
+  attachments?: ChatAttachment[];
+  month_invoice_id?: number | null;
+}
+
+export interface SendChatMessageResponse {
+  message: ChatMessage;
+  auto_reply_message?: ChatMessage | null;
+  idempotent_replayed: boolean;
+}
+
+export interface ChatHistoryResponse {
+  conversation: ChatConversation | null;
+  messages: ChatMessage[];
+}
+
+export interface UpdateConversationStatusPayload {
+  status: ConversationStatus;
+  assign_to_me?: boolean;
+}
+

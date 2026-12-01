@@ -31,6 +31,7 @@ import DescriptionIcon from "@mui/icons-material/Description";
 import CategoryIcon from "@mui/icons-material/Category";
 import ArticleIcon from "@mui/icons-material/Article";
 import ForumIcon from "@mui/icons-material/Forum";
+import ChatIcon from "@mui/icons-material/Chat";
 import LogoutIcon from "@mui/icons-material/Logout";
 import PermMediaIcon from "@mui/icons-material/PermMedia";
 import ReceiptIcon from "@mui/icons-material/Receipt";
@@ -47,6 +48,7 @@ import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { useAuthStore } from "@/lib/store";
 import { authService } from "@/services/auth";
 import { getFileUrl } from "@/services/file";
+import { useAdminUnreadChatCount } from "@/hooks/useAdminUnreadChatCount";
 
 const DRAWER_WIDTH = 260;
 
@@ -92,6 +94,7 @@ const navGroups: NavGroup[] = [
     label: "Chăm sóc khách hàng",
     icon: <SupportAgentIcon />,
     items: [
+      { label: "Chat trực tuyến", href: "/dashboard/chat", icon: <ChatIcon /> },
       { label: "Phản hồi", href: "/dashboard/feedbacks", icon: <ForumIcon /> },
       { label: "Thông báo", href: "/dashboard/notifications", icon: <NotificationsIcon /> },
       { label: "Thiết bị KH", href: "/dashboard/customer-devices", icon: <DevicesIcon /> },
@@ -119,6 +122,9 @@ export default function DashboardSidebar({
   const pathname = usePathname();
   const { user, sidebarOpen, setSidebarOpen, logout, accessToken } =
     useAuthStore();
+  const { unreadConversationsCount, totalUnreadMessagesCount } =
+    useAdminUnreadChatCount();
+  const isChatWorkspace = pathname.startsWith("/dashboard/chat");
 
   const activeHref = useMemo(() => {
     let bestMatch = "";
@@ -276,6 +282,27 @@ export default function DashboardSidebar({
                     letterSpacing: 0.5,
                   }}
                 />
+                {group.key === "customer" &&
+                  !open &&
+                  unreadConversationsCount > 0 && (
+                    <Box
+                      sx={{
+                        bgcolor: "error.main",
+                        color: "white",
+                        borderRadius: "999px",
+                        px: 0.8,
+                        py: 0.1,
+                        fontSize: 11,
+                        fontWeight: 700,
+                        mr: 0.5,
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      {unreadConversationsCount > 99
+                        ? "99+"
+                        : unreadConversationsCount}
+                    </Box>
+                  )}
                 {open ? (
                   <ExpandLessIcon sx={{ fontSize: 18 }} />
                 ) : (
@@ -311,6 +338,31 @@ export default function DashboardSidebar({
                           primary={item.label}
                           primaryTypographyProps={{ fontSize: 13.5 }}
                         />
+                        {item.href === "/dashboard/chat" &&
+                          totalUnreadMessagesCount > 0 && (
+                            <Box
+                              sx={{
+                                bgcolor: isActive(item.href)
+                                  ? "white"
+                                  : "error.main",
+                                color: isActive(item.href)
+                                  ? "error.main"
+                                  : "white",
+                                borderRadius: "999px",
+                                minWidth: 22,
+                                px: 0.75,
+                                py: 0.15,
+                                fontSize: 11,
+                                fontWeight: 700,
+                                textAlign: "center",
+                                lineHeight: 1.4,
+                              }}
+                            >
+                              {totalUnreadMessagesCount > 99
+                                ? "99+"
+                                : totalUnreadMessagesCount}
+                            </Box>
+                          )}
                       </ListItemButton>
                     </ListItem>
                   ))}
@@ -429,11 +481,13 @@ export default function DashboardSidebar({
         component="main"
         sx={{
           flexGrow: 1,
-          p: 3,
+          p: isChatWorkspace ? 1.5 : 3,
           width: { sm: `calc(100% - ${DRAWER_WIDTH}px)` },
           bgcolor: "background.default",
           height: "100%",
-          overflowY: "auto",
+          overflowY: isChatWorkspace ? "hidden" : "auto",
+          display: isChatWorkspace ? "flex" : "block",
+          flexDirection: "column",
         }}
       >
         <Toolbar />
