@@ -20,6 +20,7 @@ import InfoIcon from "@mui/icons-material/Info";
 import CloseIcon from "@mui/icons-material/Close";
 import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
 import SupportAgentIcon from "@mui/icons-material/SupportAgent";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import {
   collection,
   doc,
@@ -98,10 +99,19 @@ export default function ChatWorkspacePanel({
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
   const [inputText, setInputText] = useState("");
+  const [editingMessage, setEditingMessage] = useState<ChatMessage | null>(
+    null,
+  );
   const [stagedFiles, setStagedFiles] = useState<File[]>([]);
   const [stagedFilePreviews, setStagedFilePreviews] = useState<string[]>([]);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [sending, setSending] = useState(false);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const retryQueueRef = useRef<Record<string, RetryQueueItem>>({});
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -151,6 +161,8 @@ export default function ChatWorkspacePanel({
     setStreamMessages([]);
     setOlderMessages([]);
     setOptimisticMap({});
+    setEditingMessage(null);
+    setInputText("");
     retryQueueRef.current = {};
     setHasMoreOlder(true);
     shouldStickToBottomRef.current = true;
@@ -490,9 +502,90 @@ export default function ChatWorkspacePanel({
     }
   };
 
-  const handleSend = () => {
+  const applyServerMutatedMessage = useCallback((updated: ChatMessage) => {
+    const normalized = normalizeRestMessage(updated);
+    setStreamMessages((prev) =>
+      prev.map((m) => (m.message_id === normalized.message_id ? normalized : m)),
+    );
+    setOlderMessages((prev) =>
+      prev.map((m) => (m.message_id === normalized.message_id ? normalized : m)),
+    );
+  }, []);
+
+  const handleStartEdit = useCallback(
+    (msg: ChatMessage) => {
+      setEditingMessage(msg);
+      setInputText(msg.content ?? "");
+      setStagedFiles([]);
+      onClearStagedInvoiceFromSidebar();
+    },
+    [onClearStagedInvoiceFromSidebar],
+  );
+
+  const handleCancelEdit = useCallback(() => {
+    setEditingMessage(null);
+    setInputText("");
+  }, []);
+
+  const handleRecallMessage = useCallback(
+    async (msg: ChatMessage) => {
+      if (!customerCode) return;
+      try {
+        const res = await adminChatService.recallMessage(
+          customerCode,
+          msg.message_id,
+        );
+        if (res.data?.data) {
+          applyServerMutatedMessage(res.data.data);
+        }
+        if (editingMessage?.message_id === msg.message_id) {
+          setEditingMessage(null);
+          setInputText("");
+        }
+        toast.success("Đã thu hồi tin nhắn.");
+      } catch (err: unknown) {
+        const apiMsg =
+          (err as { response?: { data?: { message?: string } } })?.response?.data
+            ?.message || "Không thể thu hồi tin nhắn (quá 15 phút hoặc lỗi kết nối).";
+        toast.error(apiMsg);
+      }
+    },
+    [applyServerMutatedMessage, customerCode, editingMessage?.message_id, toast],
+  );
+
+  const handleSend = async () => {
     if (!customerCode || sending) return;
     const trimmed = inputText.trim();
+
+    if (editingMessage) {
+      if (editingMessage.message_type === "TEXT" && !trimmed) {
+        toast.warning("Nội dung tin nhắn văn bản không được để trống.");
+        return;
+      }
+      setSending(true);
+      try {
+        const res = await adminChatService.editMessage(
+          customerCode,
+          editingMessage.message_id,
+          { content: trimmed },
+        );
+        if (res.data?.data) {
+          applyServerMutatedMessage(res.data.data);
+        }
+        setEditingMessage(null);
+        setInputText("");
+        toast.success("Đã cập nhật nội dung tin nhắn.");
+      } catch (err: unknown) {
+        const apiMsg =
+          (err as { response?: { data?: { message?: string } } })?.response?.data
+            ?.message || "Không thể chỉnh sửa tin nhắn (quá 15 phút hoặc lỗi kết nối).";
+        toast.error(apiMsg);
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+
     const messageType: ChatMessageType | null = stagedInvoiceFromSidebar
       ? "BILL_CARD"
       : stagedFiles.length > 0
@@ -524,9 +617,14 @@ export default function ChatWorkspacePanel({
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Escape" && editingMessage) {
+      e.preventDefault();
+      handleCancelEdit();
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      handleSend();
+      void handleSend();
     }
   };
 
@@ -696,10 +794,14 @@ export default function ChatWorkspacePanel({
               key={msg.message_id}
               message={msg}
               customerId={conversation?.customer_id}
+              currentStaffId={user?.id ?? null}
+              nowMs={nowMs}
               onRetrySend={(clientId) => {
                 const retryItem = retryQueueRef.current[clientId];
                 if (retryItem) void dispatchMessageItem(retryItem);
               }}
+              onStartEdit={handleStartEdit}
+              onRecallMessage={(target) => void handleRecallMessage(target)}
             />
           ))
         )}
@@ -707,6 +809,30 @@ export default function ChatWorkspacePanel({
 
       {/* Thanh soạn thảo tin nhắn (hỗ trợ Paste ảnh Ctrl+V, Drag & Drop, đính kèm thẻ cước) */}
       <div className="border-t border-slate-200 bg-white p-3">
+        {/* Thanh trạng thái đang chỉnh sửa tin nhắn */}
+        {editingMessage && (
+          <div className="mb-2 flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs">
+            <div className="flex min-w-0 items-center gap-2 text-amber-900">
+              <EditOutlinedIcon sx={{ fontSize: 17, color: "#d97706" }} />
+              <div className="min-w-0">
+                <div className="font-semibold">
+                  Đang chỉnh sửa tin nhắn (nhấn Esc để hủy, Enter để lưu)
+                </div>
+                <div className="truncate text-amber-800/80">
+                  {editingMessage.content || "(Chú thích đính kèm)"}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleCancelEdit}
+              className="ml-2 shrink-0 text-slate-500 hover:text-slate-800"
+            >
+              <CloseIcon sx={{ fontSize: 16 }} />
+            </button>
+          </div>
+        )}
+
         {/* Preview thẻ hóa đơn đang gắn từ cột phải */}
         {stagedInvoiceFromSidebar && (
           <div className="mb-2 flex items-center justify-between rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs">
@@ -772,7 +898,7 @@ export default function ChatWorkspacePanel({
           <Tooltip title="Đính kèm hình ảnh (hoặc dán trực tiếp Ctrl+V)">
             <Button
               icon={<AttachFileIcon sx={{ fontSize: 18 }} />}
-              disabled={stagedFiles.length >= 3}
+              disabled={Boolean(editingMessage) || stagedFiles.length >= 3}
               onClick={() => fileInputRef.current?.click()}
             />
           </Tooltip>
@@ -784,7 +910,11 @@ export default function ChatWorkspacePanel({
             onPaste={handlePaste}
             autoSize={{ minRows: 1, maxRows: 4 }}
             maxLength={2000}
-            placeholder="Nhập nội dung phản hồi khách hàng (Enter để gửi, Shift+Enter xuống dòng, Ctrl+V dán ảnh)..."
+            placeholder={
+              editingMessage
+                ? "Nhập nội dung chỉnh sửa..."
+                : "Nhập nội dung phản hồi khách hàng (Enter để gửi, Shift+Enter xuống dòng, Ctrl+V dán ảnh)..."
+            }
             className="flex-1"
           />
 
@@ -792,14 +922,16 @@ export default function ChatWorkspacePanel({
             type="primary"
             loading={sending}
             disabled={
-              !inputText.trim() &&
-              stagedFiles.length === 0 &&
-              !stagedInvoiceFromSidebar
+              editingMessage
+                ? editingMessage.message_type === "TEXT" && !inputText.trim()
+                : !inputText.trim() &&
+                  stagedFiles.length === 0 &&
+                  !stagedInvoiceFromSidebar
             }
             icon={<SendIcon sx={{ fontSize: 16 }} />}
-            onClick={handleSend}
+            onClick={() => void handleSend()}
           >
-            Gửi
+            {editingMessage ? "Lưu" : "Gửi"}
           </Button>
         </div>
       </div>

@@ -708,8 +708,16 @@ export interface ChatMessage {
   read_by_staff_id?: number | null;
   created_at: string | null;
   created_at_ms: number;
+  is_edited?: boolean;
+  edited_at?: string | null;
+  is_deleted?: boolean;
+  deleted_at?: string | null;
   local_status?: "SENDING" | "SENT" | "FAILED";
   local_error?: string;
+}
+
+export interface EditChatMessagePayload {
+  content: string;
 }
 
 export interface SendChatMessagePayload {

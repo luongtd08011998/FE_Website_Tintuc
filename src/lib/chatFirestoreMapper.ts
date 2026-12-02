@@ -176,6 +176,10 @@ export function mapFirestoreDocToMessage(
       d.read_by_staff_id != null ? Number(d.read_by_staff_id) : null,
     created_at: toIsoStringOrNull(d.created_at),
     created_at_ms: createdMs,
+    is_edited: Boolean(d.is_edited),
+    edited_at: toIsoStringOrNull(d.edited_at),
+    is_deleted: Boolean(d.is_deleted),
+    deleted_at: toIsoStringOrNull(d.deleted_at),
     local_status: "SENT",
   };
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Image, Tag, Button, Modal, Tooltip, App } from "antd";
+import { Image, Tag, Button, Modal, Tooltip, Popconfirm, App } from "antd";
 import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
 import QrCode2Icon from "@mui/icons-material/QrCode2";
 import DownloadIcon from "@mui/icons-material/Download";
@@ -13,6 +13,9 @@ import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import WaterDropIcon from "@mui/icons-material/WaterDrop";
 import PersonIcon from "@mui/icons-material/Person";
 import SupportAgentIcon from "@mui/icons-material/SupportAgent";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import UndoIcon from "@mui/icons-material/Undo";
+import BlockIcon from "@mui/icons-material/Block";
 import dayjs from "dayjs";
 import { getFileUrl } from "@/services/file";
 import { adminChatService } from "@/services/chat";
@@ -22,15 +25,25 @@ import type { ChatMessage } from "@/types";
 interface AdminMessageBubbleProps {
   message: ChatMessage;
   customerId?: number | null;
+  currentStaffId?: number | null;
+  nowMs?: number;
   onRetrySend?: (clientMessageId: string) => void;
+  onStartEdit?: (message: ChatMessage) => void;
+  onRecallMessage?: (message: ChatMessage) => void;
 }
+
+const EDIT_DELETE_WINDOW_MS = 15 * 60 * 1000;
 
 const formatVnd = (val?: number | null) =>
   `${Math.round(Number(val ?? 0)).toLocaleString("vi-VN")} đ`;
 
 export default function AdminMessageBubble({
   message,
+  currentStaffId,
+  nowMs = 0,
   onRetrySend,
+  onStartEdit,
+  onRecallMessage,
 }: AdminMessageBubbleProps) {
   const { message: toast } = App.useApp();
   const [qrModalOpen, setQrModalOpen] = useState(false);
@@ -59,6 +72,19 @@ export default function AdminMessageBubble({
   const isStaff = message.sender_type === "STAFF";
   const isSending = message.local_status === "SENDING";
   const isFailed = message.local_status === "FAILED";
+  const isDeleted = Boolean(message.is_deleted);
+  const isEdited = Boolean(message.is_edited) && !isDeleted;
+
+  const effectiveNow = nowMs > 0 ? nowMs : Date.now();
+  const canMutateOwnMessage =
+    isStaff &&
+    currentStaffId != null &&
+    message.sender_id === `staff_${currentStaffId}` &&
+    !isDeleted &&
+    !isSending &&
+    !isFailed &&
+    message.created_at_ms > 0 &&
+    effectiveNow - message.created_at_ms <= EDIT_DELETE_WINDOW_MS;
 
   const bill = message.bill_card;
   const isBillPaid =
@@ -144,7 +170,7 @@ export default function AdminMessageBubble({
   return (
     <>
       <div
-        className={`my-2 flex w-full items-end gap-2.5 px-4 ${
+        className={`group my-2 flex w-full items-end gap-2.5 px-4 ${
           isStaff ? "justify-end" : "justify-start"
         } ${isSending ? "opacity-70" : "opacity-100"}`}
       >
@@ -166,7 +192,50 @@ export default function AdminMessageBubble({
               : `${message.sender_name || `KH ${message.customer_code}`}`}
           </span>
 
-          {message.message_type === "BILL_CARD" && bill ? (
+          <div className="flex items-center gap-1.5">
+            {canMutateOwnMessage && (
+              <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                <Tooltip title="Chỉnh sửa (trong 15 phút)">
+                  <Button
+                    type="text"
+                    size="small"
+                    className="!h-7 !w-7 !p-0 text-slate-400 hover:!text-sky-600"
+                    icon={<EditOutlinedIcon sx={{ fontSize: 15 }} />}
+                    onClick={() => onStartEdit?.(message)}
+                  />
+                </Tooltip>
+                <Popconfirm
+                  title="Thu hồi tin nhắn này?"
+                  description="Tin nhắn sẽ hiển thị 'Tin nhắn đã được thu hồi' ở cả hai phía."
+                  okText="Thu hồi"
+                  cancelText="Hủy"
+                  okButtonProps={{ danger: true }}
+                  onConfirm={() => onRecallMessage?.(message)}
+                >
+                  <Tooltip title="Thu hồi tin nhắn (trong 15 phút)">
+                    <Button
+                      type="text"
+                      size="small"
+                      className="!h-7 !w-7 !p-0 text-slate-400 hover:!text-rose-600"
+                      icon={<UndoIcon sx={{ fontSize: 15 }} />}
+                    />
+                  </Tooltip>
+                </Popconfirm>
+              </div>
+            )}
+
+            {isDeleted ? (
+              <div
+                className={`flex items-center gap-1.5 rounded-2xl border border-dashed px-3.5 py-2 text-[13px] italic ${
+                  isStaff
+                    ? "rounded-br-sm border-slate-300 bg-slate-100 text-slate-500"
+                    : "rounded-bl-sm border-slate-300 bg-slate-50 text-slate-500"
+                }`}
+              >
+                <BlockIcon sx={{ fontSize: 14 }} />
+                <span>Tin nhắn đã được thu hồi</span>
+              </div>
+            ) : message.message_type === "BILL_CARD" && bill ? (
             <div className="w-80 overflow-hidden rounded-2xl border border-sky-200 bg-white shadow-xs">
               <div className="flex items-center justify-between bg-sky-50 px-3.5 py-2.5 border-b border-sky-100">
                 <div className="flex items-center gap-1.5 font-semibold text-sky-950 text-xs">
@@ -280,6 +349,7 @@ export default function AdminMessageBubble({
               {message.content}
             </div>
           )}
+          </div>
 
           {/* Thời gian & trạng thái đã đọc */}
           <div className="mt-1 flex items-center gap-1.5 px-1 text-[11px] text-slate-400">
@@ -288,6 +358,7 @@ export default function AdminMessageBubble({
                 ? dayjs(message.created_at_ms).format("HH:mm DD/MM")
                 : ""}
             </span>
+            {isEdited && <span className="italic text-slate-400">• Đã chỉnh sửa</span>}
 
             {isStaff && (
               <>
@@ -304,7 +375,7 @@ export default function AdminMessageBubble({
                     Gửi lại
                   </Button>
                 )}
-                {!isSending && !isFailed && (
+                {!isSending && !isFailed && !isDeleted && (
                   <Tooltip
                     title={
                       message.is_read

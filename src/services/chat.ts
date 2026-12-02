@@ -4,7 +4,9 @@ import type {
   ChatAttachment,
   ChatConversation,
   ChatHistoryResponse,
+  ChatMessage,
   ConversationStatus,
+  EditChatMessagePayload,
   FirebaseCustomTokenResponse,
   SendChatMessagePayload,
   SendChatMessageResponse,
@@ -63,6 +65,23 @@ export const adminChatService = {
           "X-Idempotency-Key": payload.client_message_id,
         },
       },
+    );
+  },
+
+  editMessage: async (
+    customerCode: string,
+    messageId: string,
+    payload: EditChatMessagePayload,
+  ) => {
+    return axiosInstance.put<ApiResponse<ChatMessage>>(
+      `/admin/chat/conversations/${encodeURIComponent(customerCode)}/messages/${encodeURIComponent(messageId)}`,
+      payload,
+    );
+  },
+
+  recallMessage: async (customerCode: string, messageId: string) => {
+    return axiosInstance.delete<ApiResponse<ChatMessage>>(
+      `/admin/chat/conversations/${encodeURIComponent(customerCode)}/messages/${encodeURIComponent(messageId)}`,
     );
   },
 
